@@ -1,7 +1,9 @@
 // functions/background/process-cluster-definitions.js
 
+import { latLngToCell } from 'h3-js';
 import {
-  findActiveClustersOptimized
+  findActiveClustersOptimized,
+  getResolutionForDistance
 } from '../utils/spatialClusterUtils.js';
 import {
   storeClusterDefinition
@@ -245,91 +247,110 @@ export default {
     console.log("process-cluster-definitions: Cron job started.");
 
     try {
-      // 1. Fetch recent earthquake data from the D1 database
+      // 1. Incremental state setup: Determine the dirty H3 cells since last run
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS ClusterSyncState (id TEXT PRIMARY KEY, last_processed_at INTEGER)").run();
+      const syncState = await env.DB.prepare("SELECT last_processed_at FROM ClusterSyncState WHERE id = 'cluster_worker'").first();
+      const lastRunTime = syncState ? syncState.last_processed_at : 0;
+      const currentRunTime = Date.now();
+
+      const newEventsStmt = env.DB.prepare(
+        "SELECT latitude, longitude FROM EarthquakeEvents WHERE retrieved_at > ?"
+      ).bind(lastRunTime);
+      const { results: newEvents } = await newEventsStmt.all();
+
+      if (!newEvents || newEvents.length === 0) {
+        console.log("process-cluster-definitions: No new earthquakes to process incrementally. Exiting.");
+        await env.DB.prepare("INSERT OR REPLACE INTO ClusterSyncState (id, last_processed_at) VALUES ('cluster_worker', ?)").bind(currentRunTime).run();
+        return;
+      }
+
+      const maxDistanceKm = 50;
+      const minQuakes = 3;
+      const resolution = getResolutionForDistance(maxDistanceKm);
+
+      const dirtyCells = new Set();
+      for (const event of newEvents) {
+        if (typeof event.latitude === 'number' && typeof event.longitude === 'number') {
+          dirtyCells.add(latLngToCell(event.latitude, event.longitude, resolution));
+        }
+      }
+
+      console.log(`process-cluster-definitions: Found ${newEvents.length} new events affecting ${dirtyCells.size} H3 cells.`);
+
+      // 2. Fetch all earthquake data for the last 30 days and filter to dirty cells
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
       const thirtyDaysAgoTimestamp = thirtyDaysAgo.getTime();
 
-      // OPTIMIZATION: Removed geojson_feature from query. Selecting only required columns.
+      // Fetch required columns
       const stmt = env.DB.prepare(
         "SELECT id, event_time, latitude, longitude, depth, magnitude, place FROM EarthquakeEvents WHERE event_time > ?"
       ).bind(thirtyDaysAgoTimestamp);
-      const {
-        results
-      } = await stmt.all();
+      const { results } = await stmt.all();
 
       if (!results || results.length === 0) {
         console.log("process-cluster-definitions: No recent earthquakes found. Exiting.");
+        await env.DB.prepare("INSERT OR REPLACE INTO ClusterSyncState (id, last_processed_at) VALUES ('cluster_worker', ?)").bind(currentRunTime).run();
         return;
       }
 
-      // Reconstruct simple objects that look enough like GeoJSON for the clustering algorithm
-      // The clustering algorithm mainly needs geometry.coordinates and properties.time/mag
-      const earthquakes = results.map(row => ({
-        id: row.id,
-        geometry: {
-          coordinates: [row.longitude, row.latitude, row.depth] // GeoJSON is [lon, lat, depth]
-        },
-        properties: {
-          time: row.event_time,
-          mag: row.magnitude,
-          place: row.place
+      // Filter and format only earthquakes in the affected cells
+      const earthquakesInDirtyCells = [];
+      for (const row of results) {
+        if (typeof row.latitude === 'number' && typeof row.longitude === 'number') {
+          const h3Index = latLngToCell(row.latitude, row.longitude, resolution);
+          if (dirtyCells.has(h3Index)) {
+            earthquakesInDirtyCells.push({
+              id: row.id,
+              geometry: {
+                coordinates: [row.longitude, row.latitude, row.depth]
+              },
+              properties: {
+                time: row.event_time,
+                mag: row.magnitude,
+                place: row.place
+              }
+            });
+          }
         }
-      }));
+      }
 
-      console.log(`process-cluster-definitions: Fetched ${earthquakes.length} recent earthquakes.`);
+      console.log(`process-cluster-definitions: Filtered ${results.length} total recent earthquakes down to ${earthquakesInDirtyCells.length} in affected cells.`);
 
-      // 2. Calculate clusters
-      const maxDistanceKm = 50; // Example value, adjust as needed
-      const minQuakes = 3; // Example value, adjust as needed
-      const clusters = findActiveClustersOptimized(earthquakes, maxDistanceKm, minQuakes);
-      console.log(`process-cluster-definitions: Calculated ${clusters.length} clusters.`);
+      // 3. Calculate clusters ONLY for the affected data
+      const clusters = findActiveClustersOptimized(earthquakesInDirtyCells, maxDistanceKm, minQuakes);
+      console.log(`process-cluster-definitions: Calculated ${clusters.length} updated clusters.`);
 
-      // 3. Store cluster definitions and cache results in KV
+      // 4. Store cluster definitions and update sync state
       if (clusters.length > 0) {
         await storeClusterDefinitions(env.DB, clusters);
+      }
+      
+      // Update the sync state on successful processing
+      await env.DB.prepare("INSERT OR REPLACE INTO ClusterSyncState (id, last_processed_at) VALUES ('cluster_worker', ?)").bind(currentRunTime).run();
 
-        // After storing, fetch the active definitions to cache them.
-        const stmt = env.DB.prepare(`
-          SELECT
-            id,
-            slug,
-            title,
-            description,
-            locationName,
-            centroidLat,
-            centroidLon,
-            radiusKm,
-            depthRange,
-            startTime,
-            endTime,
-            durationHours,
-            quakeCount,
-            strongestQuakeId,
-            earthquakeIds,
-            maxMagnitude,
-            meanMagnitude,
-            minMagnitude,
-            significanceScore,
-            version,
-            updatedAt
-          FROM ClusterDefinitions
-          WHERE endTime >= ?
-          ORDER BY significanceScore DESC
-        `).bind(thirtyDaysAgoTimestamp);
+      // 5. Cache the active cluster definitions
+      const cacheStmt = env.DB.prepare(`
+        SELECT
+          id, slug, title, description, locationName, centroidLat, centroidLon,
+          radiusKm, depthRange, startTime, endTime, durationHours, quakeCount,
+          strongestQuakeId, earthquakeIds, maxMagnitude, meanMagnitude, minMagnitude,
+          significanceScore, version, updatedAt
+        FROM ClusterDefinitions
+        WHERE endTime >= ?
+        ORDER BY significanceScore DESC
+      `).bind(thirtyDaysAgoTimestamp);
 
-        const { results: activeClusters } = await stmt.all();
+      const { results: activeClusters } = await cacheStmt.all();
 
-
-        try {
-          const cacheKey = "active_clusters";
-          await env.CLUSTER_KV.put(cacheKey, JSON.stringify(activeClusters), {
-            expirationTtl: 3600 // Cache for 1 hour
-          });
-          console.log(`process-cluster-definitions: Successfully cached ${activeClusters.length} clusters in KV.`);
-        } catch (kvError) {
-          console.error("process-cluster-definitions: Failed to cache clusters in KV:", kvError.message, kvError.stack);
-        }
+      try {
+        const cacheKey = "active_clusters";
+        await env.CLUSTER_KV.put(cacheKey, JSON.stringify(activeClusters), {
+          expirationTtl: 3600 // Cache for 1 hour
+        });
+        console.log(`process-cluster-definitions: Successfully cached ${activeClusters.length} clusters in KV.`);
+      } catch (kvError) {
+        console.error("process-cluster-definitions: Failed to cache clusters in KV:", kvError.message, kvError.stack);
       }
 
       console.log("process-cluster-definitions: Cron job finished successfully.");
