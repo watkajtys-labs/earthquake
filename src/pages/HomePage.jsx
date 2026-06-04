@@ -37,6 +37,7 @@ const InteractiveGlobeView = lazy(() => import('../components/InteractiveGlobeVi
 import { useEarthquakeDataState } from '../contexts/EarthquakeDataContext.jsx'; // Import the context hook
 import { useUIState } from '../contexts/UIStateContext.jsx';
 import { fetchActiveClusters } from '../services/clusterApiService.js';
+import { getCoastline, getTectonicPlates } from '../services/geoWorkerService.js';
 import {
     CLUSTER_MAX_DISTANCE_KM,
     CLUSTER_MIN_QUAKES,
@@ -594,13 +595,10 @@ function App() {
 
         // Fetch and store if not in localStorage or if parsing failed
         try {
-          const [coastlineModule, tectonicModule] = await Promise.all([
-            import('../assets/ne_110m_coastline.json'),
-            import('../assets/TectonicPlateBoundaries.json')
+          const [coastlineDataToStore, tectonicDataToStore] = await Promise.all([
+            getCoastline(),
+            getTectonicPlates()
           ]);
-
-          const coastlineDataToStore = coastlineModule.default;
-          const tectonicDataToStore = tectonicModule.default;
 
           // Create wrapper objects with version and data
           const coastlineCacheObject = {
@@ -638,6 +636,8 @@ function App() {
 
       return () => {
         isMounted = false;
+        // In StrictMode, we might remount. Reset the ref so the fetch runs again if unmounted before completion.
+        geoJsonAssetsLoaded.current = false;
       };
     }, []); // Empty dependency array to run once on mount
 

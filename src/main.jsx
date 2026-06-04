@@ -12,6 +12,10 @@ import './index.css';
 import App from './pages/HomePage.jsx';
 import { EarthquakeDataProvider } from './contexts/EarthquakeDataContext.jsx';
 import { UIStateProvider } from './contexts/UIStateContext.jsx'; // Import UIStateProvider
+import { initGeoWorker } from './services/geoWorkerService.js';
+
+// Initialize the worker for background geospatial tasks as early as possible
+initGeoWorker();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
