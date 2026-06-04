@@ -6,6 +6,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import L from 'leaflet';
 
 // --- Mocks ---
+vi.mock('../services/geoWorkerService.js', () => ({
+  getTectonicPlates: vi.fn().mockResolvedValue({
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', properties: { Boundary_Type: 'Convergent' }, geometry: { type: 'LineString', coordinates: [[0,0],[1,1]] }}]
+  }),
+  filterActiveFaults: vi.fn().mockResolvedValue({
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', properties: { slip_type: 'Normal' }, geometry: { type: 'LineString', coordinates: [[0,0],[1,1]] }}]
+  }),
+  initGeoWorker: vi.fn().mockResolvedValue(true)
+}));
+
 vi.mock('../assets/TectonicPlateBoundaries.json', () => ({
   default: {
     type: 'FeatureCollection',
@@ -132,7 +144,8 @@ describe('EarthquakeMap Component - Core Rendering', () => {
   it('renders TileLayer and GeoJSON layer', async () => {
     render(<MemoryRouter><EarthquakeMap {...baseProps} /></MemoryRouter>);
     expect(screen.getByTestId('tile-layer')).toBeInTheDocument();
-    expect(await screen.findByTestId('geojson-layer')).toBeInTheDocument();
+    const geojsonLayers = await screen.findAllByTestId('geojson-layer');
+    expect(geojsonLayers.length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders markers for nearby quakes', async () => {

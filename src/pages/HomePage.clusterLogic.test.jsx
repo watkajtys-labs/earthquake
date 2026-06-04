@@ -18,6 +18,12 @@ vi.mock('../components/GlobalLastMajorQuakeTimer', () => ({ default: () => <div 
 vi.mock('../components/BottomNav', () => ({ default: () => <div data-testid="mock-bottom-nav"></div> }));
 vi.mock('../components/SeoMetadata', () => ({ default: () => null }));
 vi.mock('../components/ErrorBoundary', () => ({ default: ({children}) => <>{children}</>}));
+
+vi.mock('../services/geoWorkerService.js', () => ({
+  getCoastline: vi.fn(() => Promise.resolve({ type: 'FeatureCollection', features: [] })),
+  getTectonicPlates: vi.fn(() => Promise.resolve({ type: 'FeatureCollection', features: [] })),
+  initGeoWorker: vi.fn(() => Promise.resolve(true))
+}));
 vi.mock('../components/TimeSinceLastMajorQuakeBanner', () => ({ default: () => <div data-testid="mock-time-since-banner"></div> }));
 vi.mock('../components/SummaryStatisticsCard', () => ({ default: () => <div data-testid="mock-summary-stats"></div> }));
 vi.mock('../components/AlertDisplay', () => ({ default: () => <div data-testid="mock-alert-display"></div> }));

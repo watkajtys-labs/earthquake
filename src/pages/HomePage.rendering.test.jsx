@@ -49,6 +49,12 @@ vi.mock('../services/clusterApiService.js', () => ({
   registerClusterDefinition: mockRegisterClusterDefinition,
 }));
 
+vi.mock('../services/geoWorkerService.js', () => ({
+  getCoastline: vi.fn(() => Promise.resolve({ type: 'FeatureCollection', features: [] })),
+  getTectonicPlates: vi.fn(() => Promise.resolve({ type: 'FeatureCollection', features: [] })),
+  initGeoWorker: vi.fn(() => Promise.resolve(true))
+}));
+
 // Global Mocks
 global.IntersectionObserver = class IntersectionObserver {
   constructor() {}
@@ -81,6 +87,7 @@ const defaultUIState = {
 describe('HomePage Rendering and Basic UI', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
     mockUseEarthquakeDataState.mockReturnValue(defaultEarthquakeData);
     mockUseUIState.mockReturnValue(defaultUIState);
     mockFetchActiveClusters.mockResolvedValue([]);
