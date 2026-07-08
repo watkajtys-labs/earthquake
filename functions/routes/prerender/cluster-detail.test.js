@@ -44,7 +44,7 @@ describe('handlePrerenderCluster', () => {
   const validSlug2 = '12-quakes-near-fallback-place-m4.5-us456';
   const eventId2 = 'us456';
 
-  const expectedD1Query = "SELECT id, slug, title, description, strongestQuakeId, locationName, maxMagnitude, earthquakeIds, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?";
+  const expectedD1Query = "SELECT id, slug, title, description, strongestQuakeId, locationName, maxMagnitude, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?";
 
   it('1. Successful Render (Full D1 data, Full USGS data)', async () => {
     const d1ResponseData = {
@@ -254,35 +254,4 @@ describe('handlePrerenderCluster', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(`Essential place or mag missing for strongest quake ${eventId1}`);
   });
 
-  it('9. Error Parsing earthquakeIds from D1 (should not cause 500 if not critical)', async () => {
-    const d1ResponseData = {
-      slug: validSlug1,
-      strongestQuakeId: eventId1,
-      earthquakeIds: "this is not valid json", // Invalid JSON
-      title: 'Test Title Invalid QuakeIDs',
-      description: 'Test Description Invalid QuakeIDs',
-      locationName: 'Location Invalid QuakeIDs',
-      maxMagnitude: 5.2,
-      startTime: baseTime,
-      endTime: baseTime + 1000,
-    };
-    mockD1First.mockResolvedValueOnce(d1ResponseData);
-    // Mock USGS call as it will still be attempted
-    server.use(
-      http.get(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/${eventId1}.geojson`, () => {
-        return HttpResponse.json({ properties: { mag: 5.2, place: 'Test Place', title: 'M 5.2 Test Place', url: 'http://example.com' }, id: eventId1, geometry: {type: 'Point', coordinates: [0,0]}});
-      })
-    );
-
-
-    const context = createMockContext();
-    const response = await handlePrerenderCluster(context, validSlug1);
-
-    // The page should still render, error is logged but not fatal for prerender if earthquakeIds is only for optional features
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain('Test Title Invalid QuakeIDs');
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      `[prerender-cluster] Error parsing earthquakeIds for slug ${validSlug1}: Unexpected token 'h', "this is not"... is not valid JSON`
-    );
-  });
 });

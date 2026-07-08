@@ -47,7 +47,7 @@ export async function onRequestGet(context) {
     // The 'strongestQuakeId' column is not unique, so we order by updatedAt DESC to get the most recent definition.
     console.log(`Attempting to fetch cluster definition by strongestQuakeId: ${clusterId}`);
     const clusterStmt = env.DB.prepare(
-      `SELECT id, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
+      `SELECT id, slug, strongestQuakeId, title, description, locationName,
               maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
               radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore,
               version, createdAt, updatedAt
@@ -61,7 +61,7 @@ export async function onRequestGet(context) {
       // This could be removed later if it's confirmed that all lookups should strictly be by strongestQuakeId.
       console.log(`Cluster not found by strongestQuakeId: ${clusterId}. Checking by canonical id as a fallback.`);
       const clusterByIdStmt = env.DB.prepare(
-        `SELECT id, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
+        `SELECT id, slug, strongestQuakeId, title, description, locationName,
                 maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
                 radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore,
                 version, createdAt, updatedAt
@@ -82,41 +82,28 @@ export async function onRequestGet(context) {
       console.log(`Cluster definition found by strongestQuakeId: ${clusterId}. ID of retrieved definition: ${clusterDefinition.id}, Slug: ${clusterDefinition.slug}`);
     }
 
-    // Parse earthquakeIds from JSON string to an array
-    try {
-      clusterDefinition.earthquakeIds = JSON.parse(clusterDefinition.earthquakeIds || '[]');
-    } catch (e) {
-      console.error(`Error parsing earthquakeIds for cluster ${clusterId}: ${e.message}`);
-      // Return a 500 or treat as an invalid definition that can't fetch quakes
-      return new Response(JSON.stringify({ error: `Invalid earthquakeIds format in cluster definition ${clusterId}.` }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
+    // 2. Fetch Associated Earthquake GeoJSON Data using a SQL JOIN
+    clusterDefinition.quakes = [];
+    clusterDefinition.earthquakeIds = [];
+    
+    const quakesQuery = `
+      SELECT e.id, e.geojson_feature 
+      FROM EarthquakeEvents e
+      JOIN ClusterEvents ce ON e.id = ce.earthquake_id
+      WHERE ce.cluster_id = ?
+    `;
+    const quakesStmt = env.DB.prepare(quakesQuery).bind(clusterDefinition.id);
+    const { results: quakeFeaturesData } = await quakesStmt.all();
 
-    // 2. Fetch Associated Earthquake GeoJSON Data
-    clusterDefinition.quakes = []; // Initialize with empty array
-
-    if (Array.isArray(clusterDefinition.earthquakeIds) && clusterDefinition.earthquakeIds.length > 0) {
-      const uniqueEarthquakeIds = [...new Set(clusterDefinition.earthquakeIds)]; // Ensure unique IDs
-
-      if (uniqueEarthquakeIds.length > 0) {
-        const placeholders = uniqueEarthquakeIds.map(() => '?').join(',');
-        const quakesQuery = `SELECT id, geojson_feature FROM EarthquakeEvents WHERE id IN (${placeholders})`;
-
-        const quakesStmt = env.DB.prepare(quakesQuery).bind(...uniqueEarthquakeIds);
-        const { results: quakeFeaturesData } = await quakesStmt.all();
-
-        if (quakeFeaturesData) {
-          for (const row of quakeFeaturesData) {
-            try {
-              const geojsonFeature = JSON.parse(row.geojson_feature);
-              clusterDefinition.quakes.push(geojsonFeature);
-            } catch (e) {
-              console.error(`Error parsing geojson_feature for earthquake ${row.id} in cluster ${clusterId}: ${e.message}`);
-              // Optionally, add an error placeholder or skip
-              // clusterDefinition.quakes.push({ id: row.id, error: "Failed to parse GeoJSON" });
-            }
+    if (quakeFeaturesData) {
+      for (const row of quakeFeaturesData) {
+        clusterDefinition.earthquakeIds.push(row.id);
+        if (row.geojson_feature) {
+          try {
+            const geojsonFeature = JSON.parse(row.geojson_feature);
+            clusterDefinition.quakes.push(geojsonFeature);
+          } catch (e) {
+            console.error(`Error parsing geojson_feature for earthquake ${row.id} in cluster ${clusterId}: ${e.message}`);
           }
         }
       }

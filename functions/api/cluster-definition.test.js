@@ -18,6 +18,7 @@ const mockDBInstance = {
   prepare: vi.fn().mockReturnThis(),
   bind: vi.fn().mockReturnThis(),
   first: vi.fn(),
+  all: vi.fn().mockResolvedValue({ results: [{ earthquake_id: 'eqA' }, { earthquake_id: 'eqB' }] }),
   run: vi.fn(), // Keep for GET if needed, or if other tests in this file use it.
 };
 
@@ -27,6 +28,7 @@ const createMockContext = (request, env = {}) => {
   mockDBInstance.prepare.mockReset().mockReturnThis();
   mockDBInstance.bind.mockReset().mockReturnThis();
   mockDBInstance.first.mockReset();
+  mockDBInstance.all.mockReset().mockResolvedValue({ results: [{ earthquake_id: 'eqA' }, { earthquake_id: 'eqB' }] });
   // storeClusterDefinition is reset in beforeEach of the describe block
 
   return {
@@ -224,7 +226,7 @@ describe('Cluster Definition API (/api/cluster-definition)', () => {
       expect(response.headers.get('Content-Type')).toBe('application/json');
       expect(await response.json()).toEqual(expectedResponseData);
 
-      const expectedQuery = `SELECT id, stableKey, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
+      const expectedQuery = `SELECT id, stableKey, slug, strongestQuakeId, title, description, locationName,
                 maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
                 radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore,
                 version, createdAt, updatedAt
