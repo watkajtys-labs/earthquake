@@ -6,6 +6,7 @@ import {
 import {
   storeClusterDefinition
 } from '../utils/d1ClusterUtils.js';
+import { classifySequence } from '../utils/sequenceEngine.js';
 import {
   CLUSTER_MIN_QUAKES,
   DEFINED_CLUSTER_MIN_MAGNITUDE
@@ -164,6 +165,8 @@ async function storeClusterDefinitions(db, clusters) {
       const newTitle = generateTitle(quakeCount, locationName, maxMagnitude);
       const newDescription = generateDescription(quakeCount, locationName, maxMagnitude, durationHours);
       const newSignificanceScore = quakeCount > 0 ? maxMagnitude * Math.log10(quakeCount) : 0;
+      
+      const { classification, confidenceScore } = classifySequence(calculatedCluster);
 
       try {
         const existingStmt = db.prepare("SELECT id, slug, version FROM ClusterDefinitions WHERE stableKey = ?").bind(stableKey);
@@ -177,6 +180,7 @@ async function storeClusterDefinitions(db, clusters) {
                 minMagnitude = ?, meanMagnitude = ?, endTime = ?, durationHours = ?,
                 locationName = ?, centroidLat = ?, centroidLon = ?, depthRange = ?,
                 title = ?, description = ?, significanceScore = ?, version = ?,
+                classification = ?, confidenceScore = ?,
                 updatedAt = CURRENT_TIMESTAMP
             WHERE id = ?`;
 
@@ -185,6 +189,7 @@ async function storeClusterDefinitions(db, clusters) {
             newMinMagnitude, newMeanMagnitude, endTime, durationHours,
             locationName, newCentroidLat, newCentroidLon, newDepthRange,
             newTitle, newDescription, newSignificanceScore, updatedVersion,
+            classification, confidenceScore,
             existingDefinition.id
           ).run();
           console.log(`storeClusterDefinitions: Successfully updated definition for cluster with stableKey ${stableKey}`);
@@ -214,6 +219,8 @@ async function storeClusterDefinitions(db, clusters) {
             title: newTitle,
             description: newDescription,
             significanceScore: newSignificanceScore,
+            classification: classification,
+            confidenceScore: confidenceScore,
             version: 1,
           };
 
@@ -311,6 +318,8 @@ export default {
             meanMagnitude,
             minMagnitude,
             significanceScore,
+            classification,
+            confidenceScore,
             version,
             updatedAt
           FROM ClusterDefinitions
