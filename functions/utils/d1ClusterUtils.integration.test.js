@@ -73,8 +73,10 @@ describe('storeClusterDefinition', () => {
     expect(binds[17]).toBe(clusterData.durationHours);
     expect(binds[18]).toBe(clusterData.quakeCount);
     expect(binds[19]).toBe(clusterData.significanceScore);
-    expect(binds[20]).toBe(clusterData.version);
-    expect(binds[21]).toBe(clusterData.createdAt);
-    expect(binds[22]).toBeGreaterThan(0);
+    expect(binds[20]).toBe(clusterData.classification || null);
+    expect(binds[21]).toBe(clusterData.confidenceScore || null);
+    expect(binds[22]).toBe(clusterData.version);
+    expect(binds[23]).toBe(clusterData.createdAt);
+    expect(binds[24]).toBeGreaterThan(0);
   });
 });

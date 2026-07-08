@@ -31,6 +31,8 @@
  * @param {number} [clusterData.durationHours] - Duration of the cluster in hours.
  * @param {number} clusterData.quakeCount - Number of earthquakes in the cluster.
  * @param {number} [clusterData.significanceScore] - Significance score of the cluster.
+ * @param {string} [clusterData.classification] - Sequence classification (Swarm vs Aftershock).
+ * @param {number} [clusterData.confidenceScore] - Sequence classification confidence score.
  * @param {number} [clusterData.version=1] - Version number of the cluster definition.
  * @returns {Promise<object>} An object indicating success (e.g., `{ success: true, id: clusterData.id }`)
  *                            or failure (e.g., `{ success: false, error: message }`).
@@ -74,6 +76,7 @@ export async function storeClusterDefinition(db, clusterData) {
       id, stableKey, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
       maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
       radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore,
+      classification, confidenceScore,
       version,
       createdAt,
       updatedAt
@@ -84,10 +87,11 @@ export async function storeClusterDefinition(db, clusterData) {
       INSERT OR REPLACE INTO ClusterDefinitions
        (id, stableKey, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
         maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
-        radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore, version,
+        radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore,
+        classification, confidenceScore, version,
         createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `; // Added one more ? for stableKey, total 23
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `; // Added one more ? for stableKey, total 23 + 2 = 25
     console.log('[storeClusterDefinition] Preparing SQL Query:', sqlQuery);
     const stmt = db.prepare(sqlQuery);
 
@@ -112,6 +116,8 @@ export async function storeClusterDefinition(db, clusterData) {
       durationHours === undefined ? null : durationHours,
       quakeCount,
       significanceScore === undefined ? null : significanceScore,
+      classification === undefined ? null : classification,
+      confidenceScore === undefined ? null : confidenceScore,
       version === undefined ? null : version,
       createdAt === undefined ? null : createdAt,
       updatedAt

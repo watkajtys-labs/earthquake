@@ -150,6 +150,16 @@ function ClusterDetailModal({ cluster, onClose, formatDate, getMagnitudeColorSty
 
                 {/* Summary Statistics */}
                 <div className="mb-4 text-xs sm:text-sm space-y-1 text-slate-300">
+                    {cluster.classification && (
+                        <p>
+                            <strong>Sequence Classification:</strong> <span className="text-slate-100 font-medium">{cluster.classification}</span>
+                            {cluster.confidenceScore !== undefined && (
+                                <span className="ml-2 text-slate-400 text-xs">
+                                    (Confidence: {(cluster.confidenceScore * 100).toFixed(0)}%)
+                                </span>
+                            )}
+                        </p>
+                    )}
                     <p><strong>Total Earthquakes:</strong> <span className="text-slate-100">{quakeCount}</span></p>
                     <p><strong>Maximum Magnitude:</strong> <span className="text-slate-100">M {maxMagnitude?.toFixed(1)}</span></p>
                     <p><strong>Active Period:</strong> <span className="text-slate-100">{typeof cluster.timeRange === 'object' && cluster.timeRange !== null ? <>{cluster.timeRange.prefix}<span className="font-medium">{cluster.timeRange.value}</span>{cluster.timeRange.suffix}</> : cluster.timeRange}</span></p>

@@ -507,6 +507,8 @@ function ClusterDetailModalWrapper({
                                     updatedAt: clusterDataFromApi.updatedAt,
                                     // Pass through other relevant fields from clusterDataFromApi
                                     slugFromApi: clusterDataFromApi.slug,
+                                    classification: clusterDataFromApi.classification,
+                                    confidenceScore: clusterDataFromApi.confidenceScore,
                                     meanMagnitude: clusterDataFromApi.meanMagnitude,
                                     minMagnitude: clusterDataFromApi.minMagnitude,
                                     depthRange: clusterDataFromApi.depthRange,
