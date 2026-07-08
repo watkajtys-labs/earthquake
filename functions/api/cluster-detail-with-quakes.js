@@ -101,21 +101,39 @@ export async function onRequestGet(context) {
       const uniqueEarthquakeIds = [...new Set(clusterDefinition.earthquakeIds)]; // Ensure unique IDs
 
       if (uniqueEarthquakeIds.length > 0) {
-        const placeholders = uniqueEarthquakeIds.map(() => '?').join(',');
-        const quakesQuery = `SELECT id, geojson_feature FROM EarthquakeEvents WHERE id IN (${placeholders})`;
+        const quakesQuery = `SELECT id, event_time, latitude, longitude, depth, magnitude, place, usgs_detail_url, has_shakemap, has_moment_tensor, has_focal_mechanism, has_dyfi, has_losspager, has_finite_fault FROM EarthquakeEvents WHERE id IN (SELECT value FROM json_each(?))`;
 
-        const quakesStmt = env.DB.prepare(quakesQuery).bind(...uniqueEarthquakeIds);
+        const quakesStmt = env.DB.prepare(quakesQuery).bind(JSON.stringify(uniqueEarthquakeIds));
         const { results: quakeFeaturesData } = await quakesStmt.all();
 
         if (quakeFeaturesData) {
           for (const row of quakeFeaturesData) {
             try {
-              const geojsonFeature = JSON.parse(row.geojson_feature);
+              const geojsonFeature = {
+                type: "Feature",
+                id: row.id,
+                geometry: {
+                  type: "Point",
+                  coordinates: [row.longitude, row.latitude, row.depth]
+                },
+                properties: {
+                  time: row.event_time,
+                  mag: row.magnitude,
+                  place: row.place,
+                  detail: row.usgs_detail_url,
+                  has_shakemap: row.has_shakemap,
+                  has_moment_tensor: row.has_moment_tensor,
+                  has_focal_mechanism: row.has_focal_mechanism,
+                  has_dyfi: row.has_dyfi,
+                  has_losspager: row.has_losspager,
+                  has_finite_fault: row.has_finite_fault
+                }
+              };
               clusterDefinition.quakes.push(geojsonFeature);
             } catch (e) {
-              console.error(`Error parsing geojson_feature for earthquake ${row.id} in cluster ${clusterId}: ${e.message}`);
+              console.error(`Error constructing geojson_feature for earthquake ${row.id} in cluster ${clusterId}: ${e.message}`);
               // Optionally, add an error placeholder or skip
-              // clusterDefinition.quakes.push({ id: row.id, error: "Failed to parse GeoJSON" });
+              // clusterDefinition.quakes.push({ id: row.id, error: "Failed to construct GeoJSON" });
             }
           }
         }

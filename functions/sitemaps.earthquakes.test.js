@@ -136,13 +136,7 @@ describe('Paginated Earthquake Sitemaps Handler (D1)', () => {
         const expectedQuery = `SELECT id, magnitude, place, event_time, has_moment_tensor, has_focal_mechanism, has_finite_fault, has_shakemap, has_losspager
        FROM EarthquakeEvents
        WHERE id IS NOT NULL AND place IS NOT NULL AND magnitude >= ?
-       AND (
-         COALESCE(has_moment_tensor, 0) +
-         COALESCE(has_focal_mechanism, 0) +
-         COALESCE(has_finite_fault, 0) +
-         COALESCE(has_shakemap, 0) +
-         COALESCE(has_losspager, 0)
-       ) >= 3
+       AND has_enhanced_data = 1
        ORDER BY event_time DESC LIMIT ? OFFSET ?`;
 
         const calledSql = context.env.DB.prepare.mock.calls[0][0];

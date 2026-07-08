@@ -75,9 +75,7 @@ describe('Cluster Sitemap Handler and URL Generation', () => {
         expect(calledSql).toContain('FROM ClusterDefinitions cd');
         expect(calledSql).toContain('JOIN json_each(cd.earthquakeIds) je');
         expect(calledSql).toContain('JOIN EarthquakeEvents ee ON ee.id = je.value');
-        expect(calledSql).toContain('>= 3');
-        expect(calledSql).toContain('COALESCE(ee.has_moment_tensor, 0)');
-        expect(calledSql).not.toContain('has_dyfi');
+        expect(calledSql).toContain('ee.has_enhanced_data = 1');
     });
 
     it('/sitemap-clusters.xml should handle DB not configured', async () => {
