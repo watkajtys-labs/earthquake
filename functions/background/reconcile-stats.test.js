@@ -11,7 +11,7 @@ describe('reconcile-stats', () => {
         first: vi.fn(),
       },
       USGS_LAST_RESPONSE_KV: {
-        put: vi.fn(),
+        put: vi.fn().mockResolvedValue(undefined),
       },
     };
   });
