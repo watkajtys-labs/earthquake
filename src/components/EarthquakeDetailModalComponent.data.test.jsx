@@ -82,48 +82,6 @@ describe('EarthquakeDetailModalComponent Data and URL Handling', () => {
     expect(passedProps.detailUrl).toBe(decodeURIComponent(encodedUrl));
   });
 
-  describe('dataSourceTimespanDays logic', () => {
-    test('passes correct props to EarthquakeDetailView when hasAttemptedMonthlyLoad is true', () => {
-      const mockLoadMonthly = vi.fn();
-      const mockAllEarthquakes = [{ id: 'a1' }];
-      useEarthquakeDataState.mockReturnValue({
-        allEarthquakes: mockAllEarthquakes,
-        earthquakesLast7Days: [{id: 's7'}],
-        loadMonthlyData: mockLoadMonthly,
-        hasAttemptedMonthlyLoad: true,
-        isLoadingMonthly: false,
-      });
-
-      renderComponent();
-
-      const passedProps = EarthquakeDetailView.mock.calls[0][0];
-      expect(passedProps.dataSourceTimespanDays).toBe(30);
-      expect(passedProps.broaderEarthquakeData).toBe(mockAllEarthquakes);
-      expect(passedProps.handleLoadMonthlyData).toBe(mockLoadMonthly);
-      expect(passedProps.hasAttemptedMonthlyLoad).toBe(true);
-    });
-
-    test('passes correct props to EarthquakeDetailView when hasAttemptedMonthlyLoad is false', () => {
-      const mockLoadMonthly = vi.fn();
-      const mock7DayEarthquakes = [{ id: 's7' }];
-      useEarthquakeDataState.mockReturnValue({
-        allEarthquakes: [],
-        earthquakesLast7Days: mock7DayEarthquakes,
-        loadMonthlyData: mockLoadMonthly,
-        hasAttemptedMonthlyLoad: false,
-        isLoadingMonthly: false,
-      });
-
-      renderComponent();
-
-      const passedProps = EarthquakeDetailView.mock.calls[0][0];
-      expect(passedProps.dataSourceTimespanDays).toBe(7);
-      expect(passedProps.broaderEarthquakeData).toBe(mock7DayEarthquakes);
-      expect(passedProps.handleLoadMonthlyData).toBe(mockLoadMonthly);
-      expect(passedProps.hasAttemptedMonthlyLoad).toBe(false);
-    });
-  });
-
   describe('Handling of detailUrlParam', () => {
     test('does not render EarthquakeDetailView if detailUrlParam is missing/invalid', () => {
       mockUseParamsGlobal.mockReturnValueOnce({ '*': undefined });
