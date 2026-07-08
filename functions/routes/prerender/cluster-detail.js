@@ -79,7 +79,7 @@ export async function handlePrerenderCluster(context, clusterSlug) {
   try {
     // Query by slug using the new ClusterDefinitions table schema
     const d1Stmt = env.DB.prepare(
-      "SELECT id, slug, title, description, strongestQuakeId, locationName, maxMagnitude, earthquakeIds, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?"
+      "SELECT id, slug, title, description, strongestQuakeId, locationName, maxMagnitude, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?"
     );
     d1Response = await d1Stmt.bind(clusterSlug).first();
 
@@ -88,15 +88,7 @@ export async function handlePrerenderCluster(context, clusterSlug) {
       return new Response("Cluster not found", { status: 404, headers: { 'Content-Type': 'text/plain;charset=UTF-8' } });
     }
 
-    // Optional: Validate earthquakeIds if still needed for other purposes (not for dates anymore)
-    if (d1Response.earthquakeIds) {
-        try {
-            JSON.parse(d1Response.earthquakeIds);
-        } catch (e) {
-            console.error(`[prerender-cluster] Error parsing earthquakeIds for slug ${clusterSlug}: ${e.message}`);
-            // Depending on severity, might return 500 or just log
-        }
-    }
+
 
   } catch (dbError) {
     console.error(`Database error in handlePrerenderCluster for slug "${clusterSlug}":`, dbError);

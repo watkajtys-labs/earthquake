@@ -4,7 +4,7 @@
  * Tests current O(N²) algorithm and future optimizations
  */
 
-import { findActiveClusters } from '../api/calculate-clusters.POST.js';
+import { findActiveClustersOptimized } from './spatialClusterUtils.js';
 import { calculateDistance, setDistanceCalculationProfiler } from './mathUtils.js';
 
 // Benchmark configuration
@@ -336,7 +336,7 @@ export class ClusterBenchmarkSuite {
     
     let clusters;
     try {
-      clusters = findActiveClusters(earthquakes, maxDistance, minQuakes);
+      clusters = findActiveClustersOptimized(earthquakes, maxDistance, minQuakes);
     } catch (error) {
       console.error(`❌ Benchmark failed for ${testName}:`, error);
       clusters = [];

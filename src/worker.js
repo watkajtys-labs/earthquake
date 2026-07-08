@@ -335,18 +335,16 @@ async function handlePrerenderCluster(request, env, ctx, urlSlugParam) {
   try {
     // Use 'slug' to query, as clusterIdForD1Query is a slug.
     // Align selected columns with prerender-cluster.integration.test.js expectations
-    const stmt = env.DB.prepare("SELECT id, slug, title, description, earthquakeIds, strongestQuakeId, updatedAt, locationName, maxMagnitude, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?").bind(clusterIdForD1Query);
+    const stmt = env.DB.prepare("SELECT id, slug, title, description, strongestQuakeId, updatedAt, locationName, maxMagnitude, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?").bind(clusterIdForD1Query);
     const clusterInfo = await stmt.first();
     if (!clusterInfo) {
       console.warn(`[${sourceName}] Cluster definition not found in D1 for slug: ${clusterIdForD1Query} (derived from URL slug: ${urlSlug})`);
       return new Response(`<!DOCTYPE html><html><head><title>Not Found</title><meta name="robots" content="noindex"></head><body>Cluster not found.</body></html>`, { status: 404, headers: { "Content-Type": "text/html", "Cache-Control": "public, s-maxage=3600" }});
     }
-    let earthquakeIds;
-    try { earthquakeIds = typeof clusterInfo.earthquakeIds === 'string' ? JSON.parse(clusterInfo.earthquakeIds) : clusterInfo.earthquakeIds; }
-    catch (e) { console.error(`[${sourceName}] Error parsing earthquakeIds for D1 Query ID ${clusterIdForD1Query}: ${e.message}`); return new Response(`<!DOCTYPE html><html><head><title>Error</title><meta name="robots" content="noindex"></head><body>Error processing cluster data.</body></html>`, { status: 500, headers: { "Content-Type": "text/html", "Cache-Control": "public, s-maxage=3600" }}); }
+    
     const d1StrongestQuakeId = clusterInfo.strongestQuakeId;
     const { updatedAt } = clusterInfo;
-    const numEvents = earthquakeIds ? earthquakeIds.length : 0;
+    const numEvents = clusterInfo.quakeCount || 0;
     const canonicalUrl = `${siteUrl}/cluster/${urlSlug}`;
     const formattedUpdatedAt = new Date(updatedAt).toLocaleString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone: 'UTC' });
     let strongestQuakeDetails = null, pageTitle, description, bodyContent, keywords;

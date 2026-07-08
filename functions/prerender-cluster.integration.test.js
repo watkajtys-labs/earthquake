@@ -101,7 +101,7 @@ describe('Prerendering Handler: /cluster/:id', () => {
           expectedStrongestQuakeId: 'us7000mfp9',
         };
         // Updated expectedD1Query to match the actual query in cluster-detail.js
-        const expectedD1Query = "SELECT id, slug, title, description, strongestQuakeId, locationName, maxMagnitude, earthquakeIds, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?";
+        const expectedD1Query = "SELECT id, slug, title, description, strongestQuakeId, locationName, maxMagnitude, startTime, endTime, quakeCount FROM ClusterDefinitions WHERE slug = ?";
 
         it(`should query D1 with slug and generate HTML for: ${validSlugTestCase.description}`, async () => {
           const { urlSlug, expectedStrongestQuakeId } = validSlugTestCase;
@@ -257,39 +257,4 @@ describe('Prerendering Handler: /cluster/:id', () => {
         expect(text).toContain("Service configuration error.");
     });
 
-    it('/cluster/some-cluster-id should handle error parsing earthquakeIds from D1', async () => {
-        const urlSlug = "10-quakes-near-badjson-m1.0-badjson1"; // Slug that matches [[catchall]] pattern
-        const mockClusterD1DataBadJson = {
-            slug: urlSlug, // ensure slug is present
-            earthquakeIds: "this is not json",
-            strongestQuakeId: 'badjson1',
-            title: 'Cluster with Bad JSON earthquakeIds',
-            description: 'Test description for bad JSON.',
-            locationName: 'Bad JSON Test Location',
-            maxMagnitude: 1.0,
-            quakeCount: 10,
-            startTime: Date.now() - 3600000,
-            endTime: Date.now(),
-            // No updatedAt needed if not used by handler directly, but good practice for full mock
-        };
-        const request = new Request(`http://localhost/cluster/${urlSlug}`, { headers: { 'User-Agent': 'Googlebot' }});
-        const context = createMockContext(request);
-
-        // This test calls onRequest, so D1 interaction is via env.DB.first used by handlePrerenderCluster
-        context.env.DB.first.mockResolvedValueOnce(mockClusterD1DataBadJson);
-        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        // MSW mock for the USGS call, as handlePrerenderCluster will try to fetch it
-        // Ensure this eventId 'badjson1' is handled by MSW or a specific server.use() here
-        // For simplicity, assume it might fetch and fail or get some generic data that doesn't break things further.
-
-        const response = await onRequest(context);
-        expect(response.status).toBe(200); // Page should still render
-        const text = await response.text();
-        expect(text).toContain(mockClusterD1DataBadJson.title); // Check if page rendered with some D1 data
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            expect.stringContaining(`[prerender-cluster] Error parsing earthquakeIds for slug ${urlSlug}: Unexpected token`)
-        );
-        consoleErrorSpy.mockRestore();
-    });
 });

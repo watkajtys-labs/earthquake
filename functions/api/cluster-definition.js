@@ -129,13 +129,22 @@ export async function onRequest(context) {
       }
 
       const stmt = env.DB.prepare(
-        `SELECT id, stableKey, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
+        `SELECT id, stableKey, slug, strongestQuakeId, title, description, locationName,
                 maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
                 radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore,
                 version, createdAt, updatedAt
          FROM ClusterDefinitions WHERE id = ?`
       ).bind(id);
       const result = await stmt.first();
+      
+      let earthquakeIds = [];
+      if (result) {
+        const idsStmt = env.DB.prepare('SELECT earthquake_id FROM ClusterEvents WHERE cluster_id = ?').bind(id);
+        const idsResult = await idsStmt.all();
+        if (idsResult && idsResult.results) {
+          earthquakeIds = idsResult.results.map(r => r.earthquake_id);
+        }
+      }
 
       if (!result) {
         return new Response(`Cluster definition for id ${id} not found.`, { status: 404 });
@@ -144,7 +153,7 @@ export async function onRequest(context) {
       // Parse earthquakeIds from JSON string to an array
       const responsePayload = {
         ...result,
-        earthquakeIds: JSON.parse(result.earthquakeIds || '[]'), // Handle null/empty
+        earthquakeIds: earthquakeIds,
       };
 
       return new Response(JSON.stringify(responsePayload), {

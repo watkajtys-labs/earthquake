@@ -5,6 +5,7 @@
 import { upsertEarthquakeFeaturesToD1 } from '../../../src/utils/d1Utils.js';
 import { getFeaturesFromKV, setFeaturesToKV } from '../../../src/utils/kvUtils.js'; // Import KV utils
 import { updateStatsInKV } from '../../utils/kv-stats-updater.js';
+import processClusterDefinitionsWorker from '../../../functions/background/process-cluster-definitions.js';
 
 const USGS_LAST_RESPONSE_KEY = "usgs_last_response_features"; // Define a constant for the KV key
 
@@ -325,6 +326,19 @@ export async function handleUsgsProxy(context) { // context contains { request, 
           const d1EndTime = Date.now();
           
           console.log(`[usgs-proxy-d1] D1 upsert result: Success: ${d1Result.successCount}, Errors: ${d1Result.errorCount}`);
+          // Priority bypass for M5.0+ events
+          if (d1Result.successCount > 0) {
+            const hasMajorEvent = featuresToUpsert.some(f => f.properties && f.properties.mag >= 5.0 && !existingIds.has(f.id));
+            if (hasMajorEvent) {
+              console.log("[usgs-proxy] Found major event (M5.0+). Triggering priority clustering bypass.");
+              executionContext.waitUntil(
+                processClusterDefinitionsWorker.scheduled({ type: 'priority_bypass' }, env, executionContext).catch(err => {
+                  console.error("[usgs-proxy] Priority clustering bypass failed:", err);
+                })
+              );
+            }
+          }
+
           
           if (logger && isCronRequest) {
             logger.logDbOperation(

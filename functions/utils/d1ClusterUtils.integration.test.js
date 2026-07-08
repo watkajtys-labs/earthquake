@@ -2,17 +2,18 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { storeClusterDefinition } from './d1ClusterUtils.js';
 
 const createMockDbInstance = () => {
-    const state = { binds: [] };
+    const state = { bindCalls: [] };
     const stmt = {
       bind: (...binds) => {
-        state.binds = binds;
+        state.bindCalls.push(binds);
         return stmt;
       },
       run: vi.fn(),
     };
     return {
       prepare: vi.fn(() => stmt),
-      _getBinds: () => state.binds,
+      _getBinds: () => state.bindCalls[0],
+      batch: vi.fn(),
     };
   };
 
@@ -52,29 +53,29 @@ describe('storeClusterDefinition', () => {
 
     await storeClusterDefinition(mockDb, clusterData);
 
-    const binds = mockDb._getBinds();
+    const binds = mockDb._getBinds(); console.log('BIND CALLS:', mockDb._getBinds());
     expect(binds[0]).toBe(clusterData.id);
     expect(binds[1]).toBe(clusterData.stableKey);
     expect(binds[2]).toBe(clusterData.slug);
     expect(binds[3]).toBe(clusterData.strongestQuakeId);
-    expect(binds[4]).toBe(JSON.stringify(clusterData.earthquakeIds));
-    expect(binds[5]).toBe(clusterData.title);
-    expect(binds[6]).toBe(clusterData.description);
-    expect(binds[7]).toBe(clusterData.locationName);
-    expect(binds[8]).toBe(clusterData.maxMagnitude);
-    expect(binds[9]).toBe(clusterData.meanMagnitude);
-    expect(binds[10]).toBe(clusterData.minMagnitude);
-    expect(binds[11]).toBe(clusterData.depthRange);
-    expect(binds[12]).toBe(clusterData.centroidLat);
-    expect(binds[13]).toBe(clusterData.centroidLon);
-    expect(binds[14]).toBe(clusterData.radiusKm);
-    expect(binds[15]).toBe(clusterData.startTime);
-    expect(binds[16]).toBe(clusterData.endTime);
-    expect(binds[17]).toBe(clusterData.durationHours);
-    expect(binds[18]).toBe(clusterData.quakeCount);
-    expect(binds[19]).toBe(clusterData.significanceScore);
-    expect(binds[20]).toBe(clusterData.version);
-    expect(binds[21]).toBe(clusterData.createdAt);
-    expect(binds[22]).toBeGreaterThan(0);
+    expect(binds[4]).toBe(clusterData.title);
+    
+    expect(binds[5]).toBe(clusterData.description);
+    expect(binds[6]).toBe(clusterData.locationName);
+    expect(binds[7]).toBe(clusterData.maxMagnitude);
+    expect(binds[8]).toBe(clusterData.meanMagnitude);
+    expect(binds[9]).toBe(clusterData.minMagnitude);
+    expect(binds[10]).toBe(clusterData.depthRange);
+    expect(binds[11]).toBe(clusterData.centroidLat);
+    expect(binds[12]).toBe(clusterData.centroidLon);
+    expect(binds[13]).toBe(clusterData.radiusKm);
+    expect(binds[14]).toBe(clusterData.startTime);
+    expect(binds[15]).toBe(clusterData.endTime);
+    expect(binds[16]).toBe(clusterData.durationHours);
+    expect(binds[17]).toBe(clusterData.quakeCount);
+    expect(binds[18]).toBe(clusterData.significanceScore);
+    expect(binds[19]).toBe(clusterData.version);
+    expect(binds[20]).toBe(clusterData.createdAt);
+    expect(binds[21]).toBeGreaterThan(0);
   });
 });

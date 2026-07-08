@@ -86,7 +86,7 @@ export async function storeClusterDefinition(db, clusterData) {
         maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
         radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore, version,
         createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `; // Added one more ? for stableKey, total 23
     console.log('[storeClusterDefinition] Preparing SQL Query:', sqlQuery);
     const stmt = db.prepare(sqlQuery);
@@ -96,7 +96,7 @@ export async function storeClusterDefinition(db, clusterData) {
       stableKey === undefined ? null : stableKey, // Add stableKey to params
       slug,
       strongestQuakeId,
-      JSON.stringify(earthquakeIds || []),
+      
       title === undefined ? null : title,
       description === undefined ? null : description,
       locationName === undefined ? null : locationName,
@@ -120,7 +120,23 @@ export async function storeClusterDefinition(db, clusterData) {
     // Log parameters before binding
     console.log('[storeClusterDefinition] Binding parameters:', JSON.stringify(params, null, 2)); // Added null, 2 for pretty print
 
-    await stmt.bind(...params).run();
+        await stmt.bind(...params).run();
+
+    // Insert into ClusterEvents join table
+    if (earthquakeIds && earthquakeIds.length > 0) {
+      // Create batched statements for ClusterEvents
+      const batchStatements = [];
+      
+      // Delete existing relationships for this cluster first
+      batchStatements.push(db.prepare('DELETE FROM ClusterEvents WHERE cluster_id = ?').bind(id));
+      
+      // Insert new relationships
+      for (const eqId of earthquakeIds) {
+        batchStatements.push(db.prepare('INSERT OR IGNORE INTO ClusterEvents (cluster_id, earthquake_id) VALUES (?, ?)').bind(id, eqId));
+      }
+      
+      await db.batch(batchStatements);
+    }
 
     return { success: true, id: id };
   } catch (e) {

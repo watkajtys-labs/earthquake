@@ -171,24 +171,37 @@ async function storeClusterDefinitions(db, clusters) {
 
         if (existingDefinition) {
           const updatedVersion = (existingDefinition.version || 1) + 1;
-          const updateSql = `
-            UPDATE ClusterDefinitions
-            SET earthquakeIds = ?, quakeCount = ?, strongestQuakeId = ?, maxMagnitude = ?,
-                minMagnitude = ?, meanMagnitude = ?, endTime = ?, durationHours = ?,
-                locationName = ?, centroidLat = ?, centroidLon = ?, depthRange = ?,
-                title = ?, description = ?, significanceScore = ?, version = ?,
-                updatedAt = CURRENT_TIMESTAMP
-            WHERE id = ?`;
-
-          await db.prepare(updateSql).bind(
-            JSON.stringify(newEarthquakeIds), quakeCount, newStrongestQuakeId, maxMagnitude,
-            newMinMagnitude, newMeanMagnitude, endTime, durationHours,
-            locationName, newCentroidLat, newCentroidLon, newDepthRange,
-            newTitle, newDescription, newSignificanceScore, updatedVersion,
-            existingDefinition.id
-          ).run();
-          console.log(`storeClusterDefinitions: Successfully updated definition for cluster with stableKey ${stableKey}`);
-          processedCount++;
+          const clusterDataForStoreUtil = {
+            id: existingDefinition.id,
+            stableKey: stableKey,
+            earthquakeIds: newEarthquakeIds,
+            quakeCount: quakeCount,
+            strongestQuakeId: newStrongestQuakeId,
+            maxMagnitude: maxMagnitude,
+            minMagnitude: newMinMagnitude,
+            meanMagnitude: newMeanMagnitude,
+            startTime: startTime,
+            endTime: endTime,
+            durationHours: durationHours,
+            locationName: locationName,
+            centroidLat: newCentroidLat,
+            centroidLon: newCentroidLon,
+            radiusKm: 0,
+            depthRange: newDepthRange,
+            slug: generateSlug(quakeCount, locationName, maxMagnitude, stableKey),
+            title: newTitle,
+            description: newDescription,
+            significanceScore: newSignificanceScore,
+            version: updatedVersion,
+          };
+          const result = await storeClusterDefinition(db, clusterDataForStoreUtil);
+          if (result.success) {
+            console.log(`storeClusterDefinitions: Successfully updated definition for cluster with stableKey ${stableKey}`);
+            processedCount++;
+          } else {
+            console.error(`storeClusterDefinitions: Failed to update definition for cluster ${existingDefinition.id}: ${result.error}`);
+            errorCount++;
+          }
         } else {
           const newClusterId = randomUUID();
           const newSlug = generateSlug(quakeCount, locationName, maxMagnitude, stableKey);
@@ -306,7 +319,6 @@ export default {
             durationHours,
             quakeCount,
             strongestQuakeId,
-            earthquakeIds,
             maxMagnitude,
             meanMagnitude,
             minMagnitude,

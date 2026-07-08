@@ -39,12 +39,14 @@ const createMockContext = (request, env = {}, cf = {}) => {
       DB: mockDbInstance, // Default D1 mock
       CLUSTER_KV: {
         get: vi.fn(),
-        put: vi.fn(),
+        getWithMetadata: vi.fn().mockResolvedValue({ value: null, cas: "some-cas" }),
+        put: vi.fn().mockResolvedValue(),
         list: vi.fn().mockResolvedValue({ keys: [], list_complete: true, cursor: undefined }),
       },
       USGS_LAST_RESPONSE_KV: {
         get: vi.fn(),
-        put: vi.fn(),
+        getWithMetadata: vi.fn().mockResolvedValue({ value: null, cas: "some-cas" }),
+        put: vi.fn().mockResolvedValue(),
       },
       ASSETS: {
           fetch: vi.fn().mockResolvedValue(new Response("SPA fallback", { headers: { 'Content-Type': 'text/html'}}))
