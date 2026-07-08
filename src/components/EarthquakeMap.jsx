@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, memo, useState, useMemo } from 'react'; // Added useState and useMemo
 // PropTypes import removed
 import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet';
+import { useUIState } from '../contexts/UIStateContext.jsx';
 import { Link } from 'react-router-dom';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -23,35 +24,51 @@ L.Icon.Default.mergeOptions({
 
 /**
  * Creates a custom Leaflet DivIcon for the main highlighted earthquake (epicenter).
- * The icon features a pulsing animation for enhanced visibility, with color determined by magnitude.
+ * The icon features a pulsing animation for enhanced visibility, with color determined by severity.
  * The pulsing animation CSS (`custom-pulsing-icon` and its keyframes) should be defined globally.
  *
- * @param {number} magnitude - The earthquake magnitude, used to determine the icon's color via `getMagnitudeColor`.
+ * @param {number} severity - The earthquake severity, used to determine the icon's color via `getMagnitudeColor`.
  * @returns {L.DivIcon} A Leaflet `L.DivIcon` instance configured for the epicenter.
  */
-const createEpicenterIcon = (magnitude) => {
-  const fillColor = getMagnitudeColor(magnitude);
-  const iconHtml = `<div style="background-color: ${fillColor}; width: 18px; height: 18px;" class="pulsing-icon"></div>`;
+const createEpicenterIcon = (severity, hazardType = 'earthquake') => {
+  let fillColor = getMagnitudeColor(severity);
+  if (hazardType === 'volcano') fillColor = '#ef4444';
+  else if (hazardType === 'landslide') fillColor = '#f59e0b';
+
+  let shapeHtml = `<circle cx="9" cy="9" r="8" fill="${fillColor}" stroke="white" stroke-width="2" />`;
+  if (hazardType === 'volcano') {
+      shapeHtml = `<polygon points="9,1 17,15 1,15" fill="${fillColor}" stroke="white" stroke-width="2" />`;
+  } else if (hazardType === 'landslide') {
+      shapeHtml = `<rect x="3" y="3" width="12" height="12" fill="${fillColor}" stroke="white" stroke-width="2" transform="rotate(45 9 9)" />`;
+  }
+
+  // Use the pulsing-icon class but remove the border-radius/border so the SVG handles it
+  const iconHtml = `<div class="pulsing-icon" style="width: 18px; height: 18px; background: transparent; border: none; border-radius: 0; box-shadow: none;">
+    <svg width="18" height="18" viewBox="0 0 18 18">${shapeHtml}</svg>
+  </div>`;
 
   return new L.DivIcon({
     html: iconHtml,
-    className: '', // className is not needed as styles are inline or in App.css
+    className: '', 
     iconSize: [18, 18],
-    iconAnchor: [9, 9], // Centered anchor
+    iconAnchor: [9, 9], 
   });
 };
 
 /**
  * Creates a custom Leaflet DivIcon for displaying nearby earthquakes.
- * The icon's color is based on magnitude, and its opacity is reduced for older quakes
+ * The icon's color is based on severity, and its opacity is reduced for older quakes
  * (less than 1 day: 1.0, <7 days: 0.8, <14 days: 0.6, otherwise: 0.4).
  *
- * @param {number} magnitude - The earthquake magnitude, used for color coding.
+ * @param {number} severity - The earthquake severity, used for color coding.
  * @param {number} time - The timestamp of the earthquake, used to calculate its age and opacity.
  * @returns {L.DivIcon} A Leaflet `L.DivIcon` instance for a nearby quake.
  */
-const createNearbyQuakeIcon = (magnitude, time) => {
-  const fillColor = getMagnitudeColor(magnitude);
+const createNearbyQuakeIcon = (severity, time, hazardType = 'earthquake') => {
+  let fillColor = getMagnitudeColor(severity);
+  if (hazardType === 'volcano') fillColor = '#ef4444';
+  else if (hazardType === 'landslide') fillColor = '#f59e0b';
+
   const currentTime = Date.now();
   const ageInDays = (currentTime - time) / (1000 * 60 * 60 * 24);
 
@@ -61,12 +78,18 @@ const createNearbyQuakeIcon = (magnitude, time) => {
   else if (ageInDays < 14) opacity = 0.6;
   else opacity = 0.4;
 
-  // Optimized SVG string with opacity directly applied
-  const iconHtml = `<svg width="18" height="18" viewBox="0 0 18 18" style="opacity: ${opacity};"><circle cx="9" cy="9" r="5" fill="${fillColor}" /></svg>`;
+  let shapeHtml = `<circle cx="9" cy="9" r="5" fill="${fillColor}" />`;
+  if (hazardType === 'volcano') {
+      shapeHtml = `<polygon points="9,2 16,14 2,14" fill="${fillColor}" />`;
+  } else if (hazardType === 'landslide') {
+      shapeHtml = `<rect x="4" y="4" width="10" height="10" fill="${fillColor}" transform="rotate(45 9 9)" />`;
+  }
+
+  const iconHtml = `<svg width="18" height="18" viewBox="0 0 18 18" style="opacity: ${opacity};">${shapeHtml}</svg>`;
 
   return new L.DivIcon({
     html: iconHtml,
-    className: 'custom-nearby-quake-icon', // This class can be used for global styling if needed
+    className: 'custom-nearby-quake-icon', 
     iconSize: [18, 18],
     iconAnchor: [9, 9],
   });
@@ -159,8 +182,20 @@ const EarthquakeMap = ({
   mainQuakeDetailUrl = null,
   fitMapToBounds = false,
   defaultZoom = 8,
+  highlightQuakeHazardType = 'earthquake',
 }) => {
   const mapRef = useRef(null);
+  
+  // Safely get UI state since this component might be used without a provider in some tests
+  let visibleLayers = { earthquake: true, volcano: true, landslide: true };
+  try {
+    const uiState = useUIState();
+    if (uiState && uiState.visibleLayers) {
+      visibleLayers = uiState.visibleLayers;
+    }
+  } catch (e) {
+    // Fallback if not wrapped in UIStateProvider
+  }
   const [tectonicPlatesDataJson, setTectonicPlatesDataJson] = useState(null);
   const [isTectonicPlatesLoading, setIsTectonicPlatesLoading] = useState(true);
   const [activeFaultsDataJson, setActiveFaultsDataJson] = useState(null);
@@ -337,11 +372,11 @@ const EarthquakeMap = ({
       />
 
       {highlightedQuakePosition && highlightQuakeMagnitude !== undefined && (
-        <Marker position={highlightedQuakePosition} icon={createEpicenterIcon(highlightQuakeMagnitude)}>
+        <Marker position={highlightedQuakePosition} icon={createEpicenterIcon(highlightQuakeMagnitude, highlightQuakeHazardType)}>
           <Popup>
             <strong>{highlightQuakeTitle || 'Highlighted Quake'}</strong>
             <br />
-            Magnitude: {highlightQuakeMagnitude}
+            {highlightQuakeHazardType === 'volcano' ? 'VEI' : highlightQuakeHazardType === 'landslide' ? 'Severity' : 'Magnitude'}: {highlightQuakeMagnitude}
             {mainQuakeDetailUrl && (
               <>
                 <br />
@@ -362,8 +397,16 @@ const EarthquakeMap = ({
         </Marker>
       )}
 
-      {nearbyQuakes.map((quake, index) => {
+      {nearbyQuakes.filter(quake => {
+        const type = quake.hazard_type || quake.properties?.hazard_type || quake.properties?.type || 'earthquake';
+        if (type === 'volcano') return visibleLayers.volcano;
+        if (type === 'landslide') return visibleLayers.landslide;
+        return visibleLayers.earthquake;
+      }).map((quake, index) => {
         const coordinates = quake.geometry?.coordinates;
+        const hazardType = quake.hazard_type || quake.properties?.hazard_type || quake.properties?.type || 'earthquake';
+        const labelPrefix = hazardType === 'volcano' ? 'Volcano' : hazardType === 'landslide' ? 'Landslide' : 'Magnitude';
+        
         if (
           !quake.geometry ||
           !Array.isArray(coordinates) || // Check if coordinates is an array
@@ -378,10 +421,10 @@ const EarthquakeMap = ({
           <Marker
             key={quake.id || index}
             position={[quake.geometry.coordinates[1], quake.geometry.coordinates[0]]}
-            icon={createNearbyQuakeIcon(quake.properties.mag, quake.properties.time)}
+            icon={createNearbyQuakeIcon(quake.properties.mag, quake.properties.time, hazardType)}
           >
             <Popup>
-              Magnitude: {quake.properties.mag.toFixed(1)}
+              {labelPrefix}: {quake.properties.mag?.toFixed(1) || 'N/A'}
               <br />
               {quake.properties.place || quake.properties.title || 'N/A'}
               <br />
