@@ -124,6 +124,17 @@ const createMockQuakeInternal = (id, time, mag, place = 'Test Place') => ({
 });
 
 
+vi.mock('../contexts/HistoricalSearchContext', () => ({
+    useHistoricalSearch: () => ({
+        searchResults: [],
+        isSearching: false,
+        searchError: null,
+        activeFilters: null,
+        performSearch: vi.fn(),
+        clearSearch: vi.fn()
+    })
+}));
+
 describe('HomePage Cluster Logic', () => {
   beforeEach(() => {
     vi.resetAllMocks();

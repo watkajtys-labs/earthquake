@@ -31,6 +31,7 @@ export const UIStateProvider = ({ children }) => {
     );
     const [globeFocusLng, setGlobeFocusLng_internal] = useState(0);
     const [focusedNotableQuake, setFocusedNotableQuake_internal] = useState(null);
+    const [isSearchModalOpen, setIsSearchModalOpen_internal] = useState(false);
 
     // PERFORMANCE & SYNC NOTE:
     // This effect synchronizes the 'activeSidebarView' state FROM the URL search parameters.
@@ -113,6 +114,10 @@ export const UIStateProvider = ({ children }) => {
         setFocusedNotableQuake_internal(quake);
     }, []);
 
+    const setIsSearchModalOpen = useCallback((isOpen) => {
+        setIsSearchModalOpen_internal(isOpen);
+    }, []);
+
     // Context value includes current states and their respective updater functions.
     const value = {
         activeSidebarView,
@@ -123,6 +128,8 @@ export const UIStateProvider = ({ children }) => {
         setGlobeFocusLng,
         focusedNotableQuake,
         setFocusedNotableQuake,
+        isSearchModalOpen,
+        setIsSearchModalOpen,
     };
 
     return (

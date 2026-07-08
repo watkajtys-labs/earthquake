@@ -12,13 +12,16 @@ import './index.css';
 import App from './pages/HomePage.jsx';
 import { EarthquakeDataProvider } from './contexts/EarthquakeDataContext.jsx';
 import { UIStateProvider } from './contexts/UIStateContext.jsx'; // Import UIStateProvider
+import { HistoricalSearchProvider } from './contexts/HistoricalSearchContext.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <EarthquakeDataProvider>
         <UIStateProvider> {/* Wrap App with UIStateProvider */}
-          <App />
+          <HistoricalSearchProvider>
+            <App />
+          </HistoricalSearchProvider>
         </UIStateProvider>
       </EarthquakeDataProvider>
     </BrowserRouter>
