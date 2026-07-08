@@ -29,13 +29,7 @@ export async function handleClustersSitemapRequest(context) {
       FROM ClusterDefinitions cd
       JOIN json_each(cd.earthquakeIds) je
       JOIN EarthquakeEvents ee ON ee.id = je.value
-      WHERE (
-        COALESCE(ee.has_moment_tensor, 0) +
-        COALESCE(ee.has_focal_mechanism, 0) +
-        COALESCE(ee.has_finite_fault, 0) +
-        COALESCE(ee.has_shakemap, 0) +
-        COALESCE(ee.has_losspager, 0)
-      ) >= 3
+      WHERE ee.has_enhanced_data = 1
       AND cd.slug IS NOT NULL AND cd.slug <> ''
     `).all();
 
@@ -80,7 +74,12 @@ export async function handleClustersSitemapRequest(context) {
     }
 
     xml += `</urlset>`;
-    return new Response(xml, { headers: { "Content-Type": "application/xml" } });
+    return new Response(xml, { 
+      headers: { 
+        "Content-Type": "application/xml",
+        "Cache-Control": "public, s-maxage=3600, max-age=3600"
+      } 
+    });
 
   } catch (error) {
     console.error("Error in handleClustersSitemapRequest (D1 query or general):", error.message);

@@ -33,13 +33,7 @@ async function generatePaginatedEarthquakeSitemap(db, pageNumber) {
       `SELECT id, magnitude, place, event_time, has_moment_tensor, has_focal_mechanism, has_finite_fault, has_shakemap, has_losspager
        FROM EarthquakeEvents
        WHERE id IS NOT NULL AND place IS NOT NULL AND magnitude >= ?
-       AND (
-         COALESCE(has_moment_tensor, 0) +
-         COALESCE(has_focal_mechanism, 0) +
-         COALESCE(has_finite_fault, 0) +
-         COALESCE(has_shakemap, 0) +
-         COALESCE(has_losspager, 0)
-       ) >= 3
+       AND has_enhanced_data = 1
        ORDER BY event_time DESC LIMIT ? OFFSET ?`
     ).bind(2.5, SITEMAP_PAGE_SIZE, offset).all(); // Fetch M2.5+ to filter in code
 
@@ -102,7 +96,12 @@ async function generatePaginatedEarthquakeSitemap(db, pageNumber) {
       }
     }
     xml += `</urlset>`;
-    return new Response(xml, { headers: { "Content-Type": "application/xml" } });
+    return new Response(xml, { 
+      headers: { 
+        "Content-Type": "application/xml",
+        "Cache-Control": "public, s-maxage=3600, max-age=3600"
+      } 
+    });
 
   } catch (error) {
     console.error(`Error generating paginated earthquake sitemap for page ${pageNumber}:`, error.message);
