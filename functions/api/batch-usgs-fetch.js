@@ -4,6 +4,7 @@
  */
 
 import { upsertEarthquakeFeaturesToD1 } from '../../src/utils/d1Utils.js';
+import { enrichEarthquakeFeatures } from '../utils/infrastructureEnrichment.js';
 
 // Helper to return JSON response
 const jsonResponse = (data, status = 200) => {
@@ -67,6 +68,8 @@ export async function handleBatchUsgsFetch(context) {
 
     console.log(`[batch-usgs-fetch] Fetched ${data.features.length} features from USGS for ${startDate}-${endDate}. Starting D1 upsert.`);
 
+    enrichEarthquakeFeatures(data.features);
+    
     const { successCount, errorCount } = await upsertEarthquakeFeaturesToD1(env.DB, data.features);
 
     console.log(`[batch-usgs-fetch] D1 upsert complete for ${startDate}-${endDate}. Success: ${successCount}, Errors: ${errorCount}`);

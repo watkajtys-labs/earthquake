@@ -5,6 +5,7 @@
 import { upsertEarthquakeFeaturesToD1 } from '../../../src/utils/d1Utils.js';
 import { getFeaturesFromKV, setFeaturesToKV } from '../../../src/utils/kvUtils.js'; // Import KV utils
 import { updateStatsInKV } from '../../utils/kv-stats-updater.js';
+import { enrichEarthquakeFeatures } from '../../utils/infrastructureEnrichment.js';
 
 const USGS_LAST_RESPONSE_KEY = "usgs_last_response_features"; // Define a constant for the KV key
 
@@ -120,6 +121,10 @@ export async function handleUsgsProxy(context) { // context contains { request, 
 
       const responseDataForLogic = await upstreamResponse.clone().json(); // Get data for logic
       let featuresToUpsert = responseDataForLogic.features || [];
+      
+      // Perform backend infrastructure enrichment
+      enrichEarthquakeFeatures(featuresToUpsert);
+      
       const totalNewFeaturesFetched = featuresToUpsert.length;
       console.log(`[usgs-proxy-kv] Total features fetched from USGS API: ${totalNewFeaturesFetched}`);
 

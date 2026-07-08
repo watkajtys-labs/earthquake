@@ -13,6 +13,7 @@ vi.mock('../src/utils/d1Utils.js', () => ({
 const mockCache = {
   match: vi.fn(),
   put: vi.fn().mockResolvedValue(undefined),
+        getWithMetadata: vi.fn().mockResolvedValue({ value: null, cas: null }),
 };
 global.caches = {
   default: mockCache,
@@ -38,13 +39,14 @@ const createMockContext = (request, env = {}, cf = {}) => {
     env: {
       DB: mockDbInstance, // Default D1 mock
       CLUSTER_KV: {
-        get: vi.fn(),
+        get: vi.fn().mockResolvedValue(null),
         put: vi.fn(),
         list: vi.fn().mockResolvedValue({ keys: [], list_complete: true, cursor: undefined }),
       },
       USGS_LAST_RESPONSE_KV: {
-        get: vi.fn(),
-        put: vi.fn(),
+        get: vi.fn().mockResolvedValue(null),
+        put: vi.fn().mockResolvedValue(undefined),
+        getWithMetadata: vi.fn().mockResolvedValue({ value: null, cas: null }),
       },
       ASSETS: {
           fetch: vi.fn().mockResolvedValue(new Response("SPA fallback", { headers: { 'Content-Type': 'text/html'}}))
