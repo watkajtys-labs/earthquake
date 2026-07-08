@@ -78,6 +78,17 @@ const defaultUIState = {
   setFocusedNotableQuake: vi.fn(),
 };
 
+vi.mock('../contexts/HistoricalSearchContext', () => ({
+    useHistoricalSearch: () => ({
+        searchResults: [],
+        isSearching: false,
+        searchError: null,
+        activeFilters: null,
+        performSearch: vi.fn(),
+        clearSearch: vi.fn()
+    })
+}));
+
 describe('HomePage Rendering and Basic UI', () => {
   beforeEach(() => {
     vi.resetAllMocks();

@@ -65,6 +65,9 @@ const WhatCausesEarthquakesPage = lazy(() => import('./learn/WhatCausesEarthquak
 const EarthquakeSafetyPage = lazy(() => import('./learn/EarthquakeSafetyPage'));
 const TsunamisPage = lazy(() => import('./learn/TsunamisPage'));
 const MonitoringPage = lazy(() => import('./MonitoringPage'));
+const SearchModal = lazy(() => import('../components/SearchModal'));
+import { useHistoricalSearch } from '../contexts/HistoricalSearchContext';
+import { exportToCSV, exportToJSON } from '../utils/exportUtils';
 
 // Lazy load other heavy/conditional components for the sidebar
 const RegionalDistributionList = lazy(() => import('../components/RegionalDistributionList'));
@@ -195,8 +198,17 @@ function App() {
         activeSidebarView, setActiveSidebarView,
         // activeFeedPeriod, // Unused variable removed
         globeFocusLng, setGlobeFocusLng,
-        setFocusedNotableQuake
+        setFocusedNotableQuake,
+        isSearchModalOpen, setIsSearchModalOpen
     } = useUIState();
+
+    const {
+        searchResults,
+        isSearching,
+        searchError,
+        activeFilters,
+        clearSearch
+    } = useHistoricalSearch();
 
     // const [registeredIdsThisSession, setRegisteredIdsThisSession] = useState(new Set()); // Removed
 
@@ -1012,6 +1024,7 @@ function App() {
     const handleSetSidebarDetails14day = useCallback(() => setActiveSidebarView('details_14day'), [setActiveSidebarView]);
     const handleSetSidebarDetails30day = useCallback(() => setActiveSidebarView('details_30day'), [setActiveSidebarView]);
     const handleSetSidebarLearnMore = useCallback(() => setActiveSidebarView('learn_more'), [setActiveSidebarView]);
+    const handleSetSidebarHistoricalResults = useCallback(() => setActiveSidebarView('historicalResults'), [setActiveSidebarView]);
 
     // --- Full Screen Loader ---
     if (showFullScreenLoader) { // Uses isLoadingInitialData from hook
@@ -1157,6 +1170,10 @@ function App() {
                         <button onClick={handleSetSidebarDetails7day} className={`px-2 py-1 text-xs rounded-md ${activeSidebarView === 'details_7day' ? 'bg-indigo-600 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}>Last 7day</button>
                         {hasAttemptedMonthlyLoad && !isLoadingMonthly && allEarthquakes.length > 0 && ( <> <button onClick={handleSetSidebarDetails14day} className={`px-2 py-1 text-xs rounded-md ${activeSidebarView === 'details_14day' ? 'bg-indigo-600 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}>14-Day</button> <button onClick={handleSetSidebarDetails30day} className={`px-2 py-1 text-xs rounded-md ${activeSidebarView === 'details_30day' ? 'bg-indigo-600 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}>30-Day</button> </> )}
                         <button onClick={handleSetSidebarLearnMore} className={`px-2 py-1 text-xs rounded-md ${activeSidebarView === 'learn_more' ? 'bg-indigo-600 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}>Learn</button>
+                        <button onClick={() => setIsSearchModalOpen(true)} className={`px-2 py-1 text-xs rounded-md bg-slate-700 hover:bg-slate-600 text-indigo-300 font-medium`}>Search</button>
+                        {activeSidebarView === 'historicalResults' && (
+                            <button onClick={handleSetSidebarHistoricalResults} className={`px-2 py-1 text-xs rounded-md bg-indigo-600 text-white`}>Results</button>
+                        )}
                     </div>
                     {/*
                         PERFORMANCE NOTE:
@@ -1292,6 +1309,64 @@ function App() {
                             </div>
                         </> )}
                         {activeSidebarView === 'learn_more' && ( <div className="p-2 bg-slate-700 rounded-md"> <h3 className="text-md font-semibold text-indigo-400 mb-2">Learn About Earthquakes</h3> <InfoSnippet topic="magnitude" /> <InfoSnippet topic="depth" /> <InfoSnippet topic="intensity" /> <InfoSnippet topic="alerts" /> <InfoSnippet topic="strike"/> <InfoSnippet topic="dip"/> <InfoSnippet topic="rake"/> <InfoSnippet topic="stressAxes"/> <InfoSnippet topic="beachball"/> <InfoSnippet topic="stationsUsed"/> <InfoSnippet topic="azimuthalGap"/> <InfoSnippet topic="rmsError"/> </div> )}
+
+                        {activeSidebarView === 'historicalResults' && (
+                            <div className="space-y-3">
+                                <div className="p-3 bg-slate-700 rounded-md shadow-sm border border-slate-600 flex justify-between items-center">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-indigo-300">Search Results</h3>
+                                        {isSearching ? (
+                                            <p className="text-xs text-slate-400 mt-1">Querying database...</p>
+                                        ) : searchError ? (
+                                            <p className="text-xs text-red-400 mt-1">{searchError}</p>
+                                        ) : (
+                                            <p className="text-xs text-slate-400 mt-1">Found {searchResults?.length || 0} events</p>
+                                        )}
+                                    </div>
+                                    <div className="flex space-x-2">
+                                        <button 
+                                            onClick={() => setIsSearchModalOpen(true)}
+                                            className="px-2 py-1 bg-slate-600 hover:bg-slate-500 rounded text-xs text-white transition-colors"
+                                        >
+                                            Edit Filters
+                                        </button>
+                                        {!isSearching && searchResults?.length > 0 && (
+                                            <>
+                                                <button 
+                                                    onClick={() => exportToCSV(searchResults)}
+                                                    className="px-2 py-1 bg-green-600 hover:bg-green-500 rounded text-xs text-white transition-colors"
+                                                >
+                                                    CSV
+                                                </button>
+                                                <button 
+                                                    onClick={() => exportToJSON(searchResults)}
+                                                    className="px-2 py-1 bg-blue-600 hover:bg-blue-500 rounded text-xs text-white transition-colors"
+                                                >
+                                                    JSON
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                                {!isSearching && !searchError && searchResults && (
+                                    <Suspense fallback={<ChartLoadingFallback message="Loading table..." />}>
+                                        <PaginatedEarthquakeTable 
+                                            title="Matching Earthquakes" 
+                                            earthquakes={searchResults} 
+                                            isLoading={false} 
+                                            onQuakeClick={handleQuakeClick} 
+                                            itemsPerPage={10} 
+                                            defaultSortKey="time" 
+                                            initialSortDirection="descending" 
+                                            getMagnitudeColorStyle={getMagnitudeColorStyle} 
+                                            formatTimeAgo={formatTimeAgo} 
+                                            formatDate={formatDate}
+                                            isHistorical={true}
+                                        />
+                                    </Suspense>
+                                )}
+                            </div>
+                        )}
 
                         {/* ... (rest of your desktop sidebar logic for details_1hr, details_24hr, etc. This part of your code was already handling these views) ... */}
                         {activeSidebarView === 'details_1hr' && !isLoadingDaily && earthquakesLastHour && ( <div className="space-y-3">
@@ -1539,6 +1614,9 @@ function App() {
 
             <BottomNav onNavClick={setActiveSidebarView} activeView={activeSidebarView} />
 
+            <Suspense fallback={null}>
+                <SearchModal />
+            </Suspense>
             {/* Removed direct rendering of EarthquakeDetailView, now handled by routing */}
         </div>
     );
