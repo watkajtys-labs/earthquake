@@ -228,8 +228,9 @@ export class EarthquakeSpatialIndex {
     const baseCellSize = maxDistanceKm * degreesPerKm;
     
     // Adjust based on data density to balance performance
-    const densityFactor = Math.min(2.0, earthquakes.length / 1000);
-    return Math.max(0.1, baseCellSize * (1 + densityFactor));
+    // For higher density (more earthquakes), we want SMALLER cells to reduce elements per cell
+    const densityFactor = Math.max(1.0, earthquakes.length / 5000); // e.g. 2.0 for 10000 quakes
+    return Math.max(0.05, baseCellSize / densityFactor);
   }
 }
 
@@ -368,22 +369,7 @@ export function findActiveClustersOptimized(earthquakes, maxDistanceKm, minQuake
     
     // Add cluster if it meets minimum size requirement
     if (newCluster.length >= minQuakes) {
-      // Check for duplicate clusters (maintain existing behavior)
-      const newClusterQuakeIds = new Set(newCluster.map(q => q.id));
-      let isDuplicate = false;
-      
-      for (const existingCluster of clusters) {
-        const existingIds = new Set(existingCluster.map(q => q.id));
-        if (newClusterQuakeIds.size === existingIds.size && 
-            [...newClusterQuakeIds].every(id => existingIds.has(id))) {
-          isDuplicate = true;
-          break;
-        }
-      }
-      
-      if (!isDuplicate) {
-        clusters.push(newCluster);
-      }
+      clusters.push(newCluster);
     }
   }
   

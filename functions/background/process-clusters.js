@@ -163,6 +163,8 @@ export async function processAndStoreSignificantClusters(env) {
   let processedCount = 0;
   let errorCount = 0;
 
+  const batchStatements = [];
+
   for (const calculatedCluster of clusters) {
     if (!calculatedCluster || calculatedCluster.length === 0) continue;
 
@@ -206,59 +208,63 @@ export async function processAndStoreSignificantClusters(env) {
                 minMagnitude = ?, meanMagnitude = ?, endTime = ?, durationHours = ?,
                 locationName = ?, centroidLat = ?, centroidLon = ?, depthRange = ?,
                 title = ?, description = ?, significanceScore = ?, version = ?,
-                updatedAt = CURRENT_TIMESTAMP
+                updatedAt = ?
             WHERE id = ?`;
           
-          await DB.prepare(updateSql).bind(
+          batchStatements.push(DB.prepare(updateSql).bind(
             JSON.stringify(newEarthquakeIds), quakeCount, newStrongestQuakeId, maxMagnitude,
             newMinMagnitude, newMeanMagnitude, endTime, durationHours,
             locationName, newCentroidLat, newCentroidLon, newDepthRange,
             newTitle, newDescription, newSignificanceScore, updatedVersion,
+            Date.now(),
             existingDefinition.id
-          ).run();
+          ));
           processedCount++;
         } else {
           // Create new definition
           const newClusterId = randomUUID();
           const newSlug = generateSlug(quakeCount, locationName, maxMagnitude, stableKey);
 
-          const clusterDataForStoreUtil = {
-            id: newClusterId,
-            stableKey: stableKey,
-            earthquakeIds: newEarthquakeIds,
-            quakeCount: quakeCount,
-            strongestQuakeId: newStrongestQuakeId,
-            maxMagnitude: maxMagnitude,
-            minMagnitude: newMinMagnitude,
-            meanMagnitude: newMeanMagnitude,
-            startTime: startTime,
-            endTime: endTime,
-            durationHours: durationHours,
-            locationName: locationName,
-            centroidLat: newCentroidLat,
-            centroidLon: newCentroidLon,
-            radiusKm: 0,
-            depthRange: newDepthRange,
-            slug: newSlug,
-            title: newTitle,
-            description: newDescription,
-            significanceScore: newSignificanceScore,
-            version: 1,
-          };
-
-          const result = await storeClusterDefinition(DB, clusterDataForStoreUtil);
-
-          if (result.success) {
-            processedCount++;
-          } else {
-            console.error(`BACKGROUND_PROCESS: Failed to store new definition for cluster ${newClusterId}: ${result.error}`);
-            errorCount++;
-          }
+          const insertSql = `
+            INSERT OR REPLACE INTO ClusterDefinitions
+             (id, stableKey, slug, strongestQuakeId, earthquakeIds, title, description, locationName,
+              maxMagnitude, meanMagnitude, minMagnitude, depthRange, centroidLat, centroidLon,
+              radiusKm, startTime, endTime, durationHours, quakeCount, significanceScore, version,
+              createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `;
+          
+          const nowMs = Date.now();
+          batchStatements.push(DB.prepare(insertSql).bind(
+            newClusterId, stableKey, newSlug, newStrongestQuakeId, JSON.stringify(newEarthquakeIds),
+            newTitle, newDescription, locationName, maxMagnitude, newMeanMagnitude,
+            newMinMagnitude, newDepthRange, newCentroidLat, newCentroidLon, 0,
+            startTime, endTime, durationHours, quakeCount, newSignificanceScore, 1,
+            nowMs, nowMs
+          ));
+          processedCount++;
         }
       } catch (e) {
         console.error(`BACKGROUND_PROCESS: Exception while processing cluster with stableKey ${stableKey}: ${e.message}`, e.stack);
         errorCount++;
       }
+    }
+  }
+
+  // Execute batched statements
+  if (batchStatements.length > 0) {
+    try {
+      // Chunk batch statements if there are too many (D1 limit is 100 statements per batch typically)
+      const chunkSize = 50;
+      for (let i = 0; i < batchStatements.length; i += chunkSize) {
+        const chunk = batchStatements.slice(i, i + chunkSize);
+        await DB.batch(chunk);
+      }
+      console.log(`BACKGROUND_PROCESS: Successfully executed ${batchStatements.length} batched database writes.`);
+    } catch (error) {
+      console.error("BACKGROUND_PROCESS: Failed to execute batch database operations.", error);
+      errorCount += batchStatements.length;
+      processedCount -= batchStatements.length; // Revert processed count since they failed
     }
   }
 
