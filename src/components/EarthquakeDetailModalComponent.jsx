@@ -27,25 +27,15 @@ const EarthquakeDetailModalComponent = () => {
     const {
         allEarthquakes,
         earthquakesLast7Days,
-        loadMonthlyData, // Renamed from handleLoadMonthlyData for clarity
-        hasAttemptedMonthlyLoad,
-        isLoadingMonthly
+        
     } = useEarthquakeDataState();
 
     // Memoized value to determine the primary earthquake data list (all vs. last 7 days)
     // based on whether an attempt to load monthly data has been made and if it was successful.
-    const internalBroaderEarthquakeData = useMemo(() => {
-        return (hasAttemptedMonthlyLoad && allEarthquakes && allEarthquakes.length > 0) ? allEarthquakes : earthquakesLast7Days;
-    }, [hasAttemptedMonthlyLoad, allEarthquakes, earthquakesLast7Days]);
+    
 
     // Memoized value to determine the timespan (7 or 30 days) of the current data source.
-    const currentDataSourceTimespan = useMemo(() => {
-        // If an attempt has been made to load monthly data, we are targeting 30 days.
-        // Even if it's still loading or failed, the intent was 30 days.
-        // If allEarthquakes is also populated, it further confirms 30-day data is active.
-        // If no attempt for monthly load, then it's 7 days.
-        return hasAttemptedMonthlyLoad ? 30 : 7;
-    }, [hasAttemptedMonthlyLoad]);
+    const currentDataSourceTimespan = 30;
 
 
     const params = useParams();
@@ -217,11 +207,9 @@ const EarthquakeDetailModalComponent = () => {
                     // Note: onDataLoadedForSeo now receives the full GeoJSON feature data
                     // from EarthquakeDetailView, as per the modification in the previous step.
                     onDataLoadedForSeo={onDataLoadedForSeo}
-                    broaderEarthquakeData={internalBroaderEarthquakeData}
+                    
                     dataSourceTimespanDays={currentDataSourceTimespan}
-                    handleLoadMonthlyData={loadMonthlyData}
-                    hasAttemptedMonthlyLoad={hasAttemptedMonthlyLoad}
-                    isLoadingMonthly={isLoadingMonthly}
+                    
                 />
             )}
         </>

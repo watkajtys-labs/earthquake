@@ -67,7 +67,9 @@ import EarthquakeFurtherInfoPanel from './earthquakeDetail/EarthquakeFurtherInfo
  * @param {boolean} [props.isLoadingMonthly] - Flag indicating if monthly data is currently being loaded.
  * @returns {JSX.Element} The EarthquakeDetailView component, typically rendered within a modal structure.
  */
-function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, broaderEarthquakeData, dataSourceTimespanDays, handleLoadMonthlyData, hasAttemptedMonthlyLoad, isLoadingMonthly }) {
+function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, dataSourceTimespanDays = 30 }) {
+    const [regionalData, setRegionalData] = useState([]);
+    const [isRegionalDataLoading, setIsRegionalDataLoading] = useState(false);
     const [detailData, setDetailData] = useState(null);
     const [isLoading, setIsLoading] = useState(!!detailUrl);
     const [error, setError] = useState(null);
@@ -139,13 +141,42 @@ function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, broaderE
     }, [onClose]);
 
 
+    
+    // Fetch regional data from API based on bounding box
     useEffect(() => {
-        // Check if monthly data has not been attempted to load yet and is not currently loading
-        if (hasAttemptedMonthlyLoad === false && isLoadingMonthly === false && typeof handleLoadMonthlyData === 'function') {
-            console.log('EarthquakeDetailView: Triggering monthly data load.');
-            handleLoadMonthlyData();
-        }
-    }, [detailUrl, hasAttemptedMonthlyLoad, isLoadingMonthly]); // Dependencies for the effect - handleLoadMonthlyData REMOVED
+        if (!detailData || !detailData.geometry || !detailData.geometry.coordinates) return;
+        const mainQuakeLat = detailData.geometry.coordinates[1];
+        const mainQuakeLon = detailData.geometry.coordinates[0];
+
+        // 804.672km buffer
+        const bufferKm = 804.672;
+        const latDegreesPerKm = 1 / 110.574;
+        const lngDegreesPerKm = 1 / (110.574 * Math.cos(mainQuakeLat * Math.PI / 180));
+        
+        const latBuffer = bufferKm * latDegreesPerKm;
+        const lngBuffer = bufferKm * lngDegreesPerKm;
+        
+        const minLat = mainQuakeLat - latBuffer;
+        const maxLat = mainQuakeLat + latBuffer;
+        const minLng = mainQuakeLon - lngBuffer;
+        const maxLng = mainQuakeLon + lngBuffer;
+
+        setIsRegionalDataLoading(true);
+        fetch(`/api/get-earthquakes?timeWindow=month&minLat=${minLat}&maxLat=${maxLat}&minLng=${minLng}&maxLng=${maxLng}`)
+            .then(res => res.json())
+            .then(data => {
+                const features = data.map(eq => ({
+                    type: 'Feature',
+                    properties: { mag: eq.magnitude, time: eq.event_time, place: eq.place, detail: eq.usgs_detail_url },
+                    geometry: { type: 'Point', coordinates: [eq.longitude, eq.latitude, eq.depth] },
+                    id: eq.id
+                }));
+                setRegionalData(features);
+            })
+            .catch(err => console.error(err))
+            .finally(() => setIsRegionalDataLoading(false));
+    }, [detailData]);
+ // Dependencies for the effect - handleLoadMonthlyData REMOVED
 
     useEffect(() => {
         if (!detailUrl) {
@@ -272,10 +303,10 @@ function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, broaderE
     const mainQuakeId = useMemo(() => detailData?.id, [detailData]);
 
     const regionalQuakes = useMemo(() => {
-        if (!broaderEarthquakeData || typeof mainQuakeLat !== 'number' || typeof mainQuakeLon !== 'number' || !mainQuakeId) {
+        if (!regionalData || typeof mainQuakeLat !== 'number' || typeof mainQuakeLon !== 'number' || !mainQuakeId) {
             return [];
         }
-        return broaderEarthquakeData.filter(quake => {
+        return regionalData.filter(quake => {
             const qLat = quake?.geometry?.coordinates?.[1];
             const qLon = quake?.geometry?.coordinates?.[0];
 
@@ -285,7 +316,7 @@ function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, broaderE
             const distance = calculateDistance(mainQuakeLat, mainQuakeLon, qLat, qLon);
             return distance <= REGIONAL_RADIUS_KM;
         });
-    }, [broaderEarthquakeData, mainQuakeLat, mainQuakeLon, mainQuakeId]);
+    }, [regionalData, mainQuakeLat, mainQuakeLon, mainQuakeId]);
 
     // These values can be NaN if source data is missing/invalid. This is expected.
     // Conditional rendering will handle whether to display them or not.
@@ -413,10 +444,10 @@ function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, broaderE
 
                     <EarthquakeRegionalSeismicityPanel
                         detailData={detailData}
-                        broaderEarthquakeData={broaderEarthquakeData}
+                        broaderEarthquakeData={regionalData}
                         dataSourceTimespanDays={dataSourceTimespanDays}
-                        isLoadingMonthly={isLoadingMonthly}
-                        hasAttemptedMonthlyLoad={hasAttemptedMonthlyLoad}
+                        isLoadingMonthly={isRegionalDataLoading}
+                        hasAttemptedMonthlyLoad={true}
                         exhibitPanelClass={exhibitPanelClass}
                     />
 
