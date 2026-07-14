@@ -327,8 +327,18 @@ function EarthquakeDetailView({ detailUrl, onClose, onDataLoadedForSeo, broaderE
     const shakemapIntensityImageUrl = useMemo(() => shakemapProduct?.contents?.['download/intensity.jpg']?.url, [shakemapProduct]);
 
     const scalarMomentValue = useMemo(() => parseFloat(momentTensorProductProps?.['scalar-moment']), [momentTensorProductProps]);
-    // energyJoules will be NaN if scalarMomentValue is NaN.
-    const energyJoules = scalarMomentValue;
+    const magnitude = useMemo(() => parseFloat(properties?.mag), [properties]);
+    
+    // energyJoules uses scalarMomentValue if available, otherwise fallback to Gutenberg-Richter for minor-to-moderate quakes
+    const energyJoules = useMemo(() => {
+        if (!isNaN(scalarMomentValue)) {
+            return scalarMomentValue;
+        }
+        if (!isNaN(magnitude)) {
+            return Math.pow(10, 1.5 * magnitude + 4.8);
+        }
+        return NaN;
+    }, [scalarMomentValue, magnitude]);
 
     // MOVED: InteractiveFaultDiagram component definition was here
 
